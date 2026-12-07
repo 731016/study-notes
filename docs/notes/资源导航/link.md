@@ -701,6 +701,25 @@ permalink: /notes/资源导航/link/
     description="基于 Spring AI Alibaba 的企业级智能数据分析师"
     href="https://github.com/spring-ai-alibaba/DataAgent"
   />
+  <ImageCard
+    image="https://github.com/eosphoros-ai/DB-GPT/raw/main/assets/readme-zh/brand.png"
+    title="DB-GPT：安全受控的开源数据智能体产品"
+    description="从一个数据问题，到可复核的 SQL、分析报告和可复用看板。"
+    href="https://github.com/eosphoros-ai/DB-GPT/blob/main/README.zh.md"
+  />
+  <ImageCard
+    image="https://docs.fit2cloud.com/img/favicon.ico"
+    title="SQLBot 智能问数系统 - SQLBot | 飞致云文档中心"
+    description="SQLBot 产品文档导航页 —— 了解 SQLBot、进阶实战、运维开发资源与热门问题入口。"
+    href="https://docs.fit2cloud.com/sqlbot/"
+  />
+  <ImageCard
+    image="https://camo.githubusercontent.com/8357e866897144c3046851d5fa4fb551cd9c29915edb4ee2d06544c70987ddda/68747470733a2f2f70692e6465762f6c6f676f2d6175746f2e737667"
+    title="Pi"
+    description="pi-mono 是一个 AI 编程 Agent 框架的 Monorepo，提供完整的、可扩展的、多模态的 AI Agent 运行时，涵盖多 Provider LLM 统一调用、Agent 循环（Think→Act→Observe）、TUI 交互、Web UI 和前端组件的完整链路。"
+    href="https://github.com/earendil-works/pi"
+  />
+  
 </CardGrid>
 
 ### 图书
