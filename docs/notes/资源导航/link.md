@@ -695,6 +695,12 @@ permalink: /notes/资源导航/link/
     description="操作简单，组件丰富的一站式打印解决方案打印设计器"
     href="https://doc.myprint.top/"
   />
+  <ImageCard
+    image="https://github.com/spring-ai-alibaba/DataAgent/raw/main/img/LOGO.png"
+    title="Spring AI Alibaba DataAgent"
+    description="基于 Spring AI Alibaba 的企业级智能数据分析师"
+    href="https://github.com/spring-ai-alibaba/DataAgent"
+  />
 </CardGrid>
 
 ### 图书
