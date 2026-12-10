@@ -53,6 +53,15 @@ export const notes = [
                     },
                 ],
             },
+          /* ========== Ai ========== */
+            {
+                text: 'Ai',
+                icon: 'lsicon:operation-outline',
+                collapsed: true,
+                items: [
+                    'Ai/Spring_Ai',
+                ],
+            },
             /* ========== 运维与问题排查 ========== */
             {
                 text: '运维与问题排查',
