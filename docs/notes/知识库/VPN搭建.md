@@ -7,7 +7,95 @@ bash <(curl -L -s check.unlock.media)
 
 本文记录当前服务器上已经完成的配置。服务器使用 CentOS Stream 8，文中的 `YOUR_SERVER_IP` 是公网 IP 占位符，使用时替换为自己的服务器地址。3x-ui 通过 Docker 运行，容器名为 `3x-ui`。项目目录位于 `/home/3x-ui`。
 
-## 1. 当前 3x-ui 部署
+## 1. 安装与管理 3x-ui
+
+### 1.1 安装 Docker 和 Compose
+
+本次服务器是 CentOS Stream 8、x86_64，已使用 root 登录。以下记录本次采用的 Docker 仓库安装方式；如果 Docker 已经安装，可以跳到版本检查。CentOS Stream 8 已结束维护，仓库和软件包的后续可用性需按实际环境确认；Docker 的 RHEL 安装说明不能视为对 CentOS Stream 8 的长期支持承诺。
+
+先检查依赖是否可以解析。`--assumeno` 仅预览，不会安装：
+
+```bash
+dnf --assumeno \
+  --repofrompath=wg-docker,https://download.docker.com/linux/rhel/8/x86_64/stable \
+  install docker-ce docker-ce-cli containerd.io docker-compose-plugin
+```
+
+确认没有包冲突且软件包来源可信后，执行安装，按提示检查并接受 Docker 软件源的 GPG 密钥：
+
+```bash
+dnf --repofrompath=wg-docker,https://download.docker.com/linux/rhel/8/x86_64/stable \
+  install docker-ce docker-ce-cli containerd.io docker-compose-plugin
+```
+
+该命令通过临时仓库安装，不会自动配置后续更新所需的永久仓库。存在旧 Docker 或 Podman 包时，先检查冲突，不要直接删除已有容器和数据。启动 Docker 并检查：
+
+```bash
+systemctl enable --now docker
+systemctl is-active docker
+docker version --format '{{.Server.Version}}'
+docker compose version
+```
+
+### 1.2 创建 3x-ui Compose 配置
+
+> 下面是根据官方 Docker 用法整理的**新服务器安装示例**，并非已运行服务器原始 Compose 文件的逐字记录。当前服务器已有 `/home/3x-ui/docker-compose.yml` 和数据，不要覆盖或对现有数据库执行重装。安装前先检查端口占用以及云平台和主机防火墙。
+
+```bash
+mkdir -p /home/3x-ui/db /home/3x-ui/cert
+cd /home/3x-ui
+```
+
+确认没有已有配置，再创建 `docker-compose.yml`。以下命令启用防覆盖，文件已存在时会报错并保留原文件：
+
+```bash
+(
+  set -o noclobber
+  cat > /home/3x-ui/docker-compose.yml <<'EOF'
+services:
+  3x-ui:
+    image: ghcr.io/mhsanaei/3x-ui:latest
+    container_name: 3x-ui
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      XRAY_VMESS_AEAD_FORCED: "false"
+      XUI_ENABLE_FAIL2BAN: "false"
+      XUI_PORT: "2053"
+    volumes:
+      - ./db:/etc/x-ui:Z
+      - ./cert:/root/cert:Z
+EOF
+)
+```
+
+`network_mode: host` 让容器直接使用宿主机网络，面板、订阅和入站所监听的端口可能对公网可达；需要用防火墙限制访问。`:Z` 用于 SELinux 私有标记，适合此示例中的独立挂载目录。示例关闭容器内 Fail2ban；若需要使用其 IP 限制，需按官方说明配置必要权限。`latest` 是浮动标签，更新可能改变版本，生产环境可选择经过验证的固定版本。
+
+检查配置并启动：
+
+```bash
+cd /home/3x-ui
+docker compose config --quiet
+docker compose pull
+docker compose up -d
+docker compose ps
+```
+
+容器启动后可在服务器本机查看日志，确认监听地址及初始化信息：
+
+```bash
+docker logs --tail 100 3x-ui
+```
+
+初始化方式可能随版本变化，以实际页面、日志及官方说明为准；日志可能包含敏感信息，不要直接公开。首次配置 HTTPS 前，建议限制公网对面板端口的访问，在自己电脑上通过 SSH 隧道访问。Windows PowerShell 或命令提示符执行：
+
+```powershell
+ssh -N -L 127.0.0.1:12053:127.0.0.1:2053 root@YOUR_SERVER_IP
+```
+
+保持该窗口运行，在同一台电脑打开 `http://127.0.0.1:12053/`。按实际提示完成初始化，设置独立强密码；证书配置见第 2、3 节。`YOUR_SERVER_IP` 换成实际公网 IP，SSH 用户名或端口不同则相应调整。不要将尚未配置 HTTPS 的管理面板直接暴露给公网。
+
+### 1.3 当前部署和日常管理
 
 服务器上的目录和挂载如下：
 
@@ -39,6 +127,15 @@ docker exec 3x-ui /app/x-ui setting -getCert true
 ss -lntp
 ss -lnup
 ```
+
+重启 Docker 或 3x-ui：
+
+```bash
+systemctl restart docker
+docker restart 3x-ui
+```
+
+重启 Docker 会影响该服务器上的其他 Docker 容器；只需重启面板时使用第二条。原有容器是否跟随 Docker 启动取决于实际重启策略，可用 `docker inspect 3x-ui --format '{{.HostConfig.RestartPolicy.Name}}'` 检查。
 
 ## 2. 公网 IP 证书
 
