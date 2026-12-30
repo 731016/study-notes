@@ -1831,7 +1831,7 @@ public record ExpandAnswerResult(
 2. 在 `frontend` 目录安装依赖并运行 `npm run dev`。继续使用原练习库且员工手册已入库时，可以直接打开「查询扩展对照」。换到新库时，先入库带账号恢复和报销材料的员工手册。
 3. 按本节的组合问题、Top K `1`、门槛 `0` 各跑一次基线与扩展。记录实际查询、双方命中文档 ID、回答覆盖的内容，再学习怎样给合并后的片段排序。
 
-### 8.27 查询扩展后的 RRF 重排序（待实测）
+### 8.27 查询扩展后的 RRF 重排序（已验证）
 
 查询扩展已经能找齐账号恢复和报销资料。这节用倒数排名融合（Reciprocal Rank Fusion，RRF）对同一批候选排序。每条查询中的第 `rank` 名为该文档贡献 `1 / (60 + rank)`，名次从 1 开始。同一个文档 ID 被多条查询命中时，把各次贡献相加。`60` 是本练习用的排名常数，沿用 RRF 论文的取值。这个分数来自名次；原始的向量相似度仍可通过元数据里的 `distance` 查看其距离来源。RRF 只改变已有候选的顺序。 [RRF 论文](https://cormack.uwaterloo.ca/cormack/cormacksigir09-rrf.pdf) · [Spring AI DocumentJoiner](https://docs.spring.io/spring-ai/docs/current/api/org/springframework/ai/rag/retrieval/join/DocumentJoiner.html)
 
@@ -2020,7 +2020,9 @@ private static final class RrfDocumentJoiner implements DocumentJoiner {
 
 在[文档页](http://localhost:5173/demo/document-split#document-search)打开「检索与问答 → 片段重排序」。继续使用已入库的员工手册，问题填「工作邮箱不能用了，应该找谁恢复账号？出差回来报销要附哪些材料？」。先设 Top K 为 `3`，门槛为 `0`，点「检索并对照排序」。页面的默认合并顺序和 RRF 顺序来自同一次检索，两个列表应包含同样的文档 ID。
 
-比较前两位是否同时保留账号恢复与报销的证据，记录哪些片段移动了位置。排名可能相同。多条查询反复命中某个主题时，RRF 也可能把该主题的片段推到前面，使另一主题往后排。本节保留全部候选，并观察用于生成回答的文档排列。接口 `POST /ai/documents/answer/retrieval-augmentation/expand/rerank` 待学习者接入并联调。
+比较前两位是否同时保留账号恢复与报销的证据，记录哪些片段移动了位置。排名可能相同。多条查询反复命中某个主题时，RRF 也可能把该主题的片段推到前面，使另一主题往后排。本节保留全部候选，并观察用于生成回答的文档排列。接口 `POST /ai/documents/answer/retrieval-augmentation/expand/rerank` 已接入。
+
+**前端实测** 在同一次请求中，「默认合并顺序」和「RRF 排序」两列的文档 ID 集合一致。RRF 分数和排序结果均正常显示，验证通过。
 
 ## 九、学习与验证记录
 
@@ -2055,4 +2057,4 @@ private static final class RrfDocumentJoiner implements DocumentJoiner {
 | PGvector 向量库持久化 | 已通过前端验证分批入库和重启后按来源查回同一文档 ID，见 8.24 |
 | RAG 回答验收 | 已验证资料充分、资料不全和库外三题。维护时间与引用正确，资料不足时未编造，见 8.25 |
 | 查询扩展 | 重新入库员工手册后，已验证账号恢复和报销两类资料均可检索，扩展回答覆盖两部分，见 8.26 |
-| RRF 重排序 | 同批候选对照页面已准备，待实现合并器并联调，见 8.27 |
+| RRF 重排序 | 前端已验证排序前后文档 ID 集合一致，RRF 分数和排序结果正常显示，见 8.27 |
