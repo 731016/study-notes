@@ -5,7 +5,7 @@ bash <(curl -L -s check.unlock.media)
 
 # 3x-ui 部署与 HTTPS 证书
 
-本文记录当前服务器上已经完成的配置。服务器使用 CentOS Stream 8，公网 IPv4 为 `199.10.64.234`。3x-ui 通过 Docker 运行，容器名为 `3x-ui`。项目目录位于 `/home/3x-ui`。
+本文记录当前服务器上已经完成的配置。服务器使用 CentOS Stream 8，文中的 `YOUR_SERVER_IP` 是公网 IP 占位符，使用时替换为自己的服务器地址。3x-ui 通过 Docker 运行，容器名为 `3x-ui`。项目目录位于 `/home/3x-ui`。
 
 ## 1. 当前 3x-ui 部署
 
@@ -59,7 +59,7 @@ docker run --rm -it \
   certbot/certbot:v5.12.1 \
   certonly --staging --standalone \
   --preferred-profile shortlived \
-  --ip-address 199.10.64.234
+  --ip-address YOUR_SERVER_IP
 ```
 
 测试通过后申请正式证书：
@@ -73,10 +73,10 @@ docker run --rm -it \
   certbot/certbot:v5.12.1 \
   certonly --standalone \
   --preferred-profile shortlived \
-  --ip-address 199.10.64.234
+  --ip-address YOUR_SERVER_IP
 ```
 
-正式证书在服务器的 `/home/3x-ui/letsencrypt/live/199.10.64.234/`，其中 `fullchain.pem` 是证书链，`privkey.pem` 是私钥。测试证书和正式证书使用不同目录。续期时保留完整的 `letsencrypt` 目录，避免丢失账户和续期配置。
+正式证书在服务器的 `/home/3x-ui/letsencrypt/live/YOUR_SERVER_IP/`，其中 `fullchain.pem` 是证书链，`privkey.pem` 是私钥。测试证书和正式证书使用不同目录。续期时保留完整的 `letsencrypt` 目录，避免丢失账户和续期配置。
 
 ## 3. 配置 3x-ui 使用证书
 
@@ -84,11 +84,11 @@ docker run --rm -it \
 
 ```bash
 install -d -m 0700 /home/3x-ui/cert/panel
-install -m 0644 /home/3x-ui/letsencrypt/live/199.10.64.234/fullchain.pem /home/3x-ui/cert/panel/fullchain.pem
-install -m 0600 /home/3x-ui/letsencrypt/live/199.10.64.234/privkey.pem /home/3x-ui/cert/panel/privkey.pem
+install -m 0644 /home/3x-ui/letsencrypt/live/YOUR_SERVER_IP/fullchain.pem /home/3x-ui/cert/panel/fullchain.pem
+install -m 0600 /home/3x-ui/letsencrypt/live/YOUR_SERVER_IP/privkey.pem /home/3x-ui/cert/panel/privkey.pem
 ```
 
-检查证书的签发机构、有效期和 IP，确认包含 `IP Address:199.10.64.234`：
+检查证书的签发机构、有效期和 IP，确认包含 `IP Address:YOUR_SERVER_IP`：
 
 ```bash
 openssl x509 -in /home/3x-ui/cert/panel/fullchain.pem -noout -issuer -dates -ext subjectAltName
@@ -106,7 +106,7 @@ docker exec 3x-ui /app/x-ui cert \
 docker restart 3x-ui
 ```
 
-面板地址为 `https://199.10.64.234:2053/`。重启期间面板和 Xray 连接可能短暂中断。
+面板地址为 `https://YOUR_SERVER_IP:2053/`。重启期间面板和 Xray 连接可能短暂中断。
 
 ## 4. 模拟续期
 
@@ -115,7 +115,7 @@ docker run --rm \
   -p 80:80 \
   -v /home/3x-ui/letsencrypt:/etc/letsencrypt:Z \
   certbot/certbot:v5.12.1 \
-  renew --cert-name 199.10.64.234 --dry-run
+  renew --cert-name YOUR_SERVER_IP --dry-run
 ```
 
 此前测试输出 `all simulated renewals succeeded`。模拟续期使用测试环境，不会替换正式证书。
@@ -131,7 +131,7 @@ set -euo pipefail
 
 LE_DIR=/home/3x-ui/letsencrypt
 PANEL_DIR=/home/3x-ui/cert/panel
-LIVE_DIR="$LE_DIR/live/199.10.64.234"
+LIVE_DIR="$LE_DIR/live/YOUR_SERVER_IP"
 PENDING="$PANEL_DIR/.restart-pending"
 
 exec 9>/run/lock/3x-ui-cert-renew.lock
@@ -143,7 +143,7 @@ docker run --rm \
   -p 80:80 \
   -v "$LE_DIR:/etc/letsencrypt:Z" \
   certbot/certbot:v5.12.1 \
-  renew --cert-name 199.10.64.234
+  renew --cert-name YOUR_SERVER_IP
 
 test -r "$LIVE_DIR/fullchain.pem"
 test -r "$LIVE_DIR/privkey.pem"
@@ -221,7 +221,7 @@ journalctl -u 3x-ui-cert-renew.service -n 30 --no-pager
 
 ## 7. 本次验证结果
 
-- 正式证书的签发机构显示为 Let’s Encrypt，证书包含 `199.10.64.234`，面板 HTTPS 登录页已正常打开。
+- 正式证书的签发机构显示为 Let’s Encrypt，证书包含 `YOUR_SERVER_IP`，面板 HTTPS 登录页已正常打开。
 - Certbot 模拟续期通过。systemd 定时器已启用，手动触发服务成功，日志显示当前面板证书无需更新。
 - 实际正式续期后的复制和重启还需在首次续期时观察日志及面板证书有效期。
 - 脚本每次运行都会通过 Docker 绑定 TCP 80，若其他程序占用该端口，检查和续期会失败。
