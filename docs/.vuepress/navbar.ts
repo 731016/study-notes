@@ -72,6 +72,10 @@ export const navbar = defineNavbarConfig([
                         icon: 'material-symbols:move-selection-down-rounded',
                     },
                     {
+                        text: 'VPN',
+                        link: 'https://199.10.64.234:2053/panel/',
+                    },
+                    {
                         text: 'vsCode网页版',
                         link: 'http://43.136.170.4:10086/login',
                         icon: 'ic:baseline-post-add',
