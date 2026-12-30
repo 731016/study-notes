@@ -67,6 +67,11 @@ export const navbar = defineNavbarConfig([
                         icon: 'pajamas:feature-flag',
                     },
                     {
+                        text: 'FCY 云控制台',
+                        link: 'https://cloud.fcynet.com/clientarea',
+                        icon: 'pajamas:feature-flag',
+                    },
+                    {
                         text: '1Panel',
                         link: 'http://43.136.170.4:10001/1panel',
                         icon: 'material-symbols:move-selection-down-rounded',
