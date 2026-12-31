@@ -401,3 +401,96 @@ rules:
 - 订阅服务的 HTTPS 证书在服务器本机验证包含公网 IP；客户端浏览器已能打开订阅信息页。
 - Clash Verge 已导入自建订阅，“节点选择”中显示美国服务器节点，节点测速有响应；3x-ui 客户端页面显示在线并出现流量。
 - 截图不能证明所有网站的分流均符合预期；需要在连接记录中分别检查国内和海外网站，并在规则、全局、直连模式下按需测试。
+
+## 12. 将 3x-ui 备份到 Windows
+
+在旧服务器的 3x-ui 面板打开 **系统状态 → 备份／恢复**，下载 SQLite 数据库备份，保存到 Windows 的 `E:\3x-ui-backup`。保留下载时的带日期文件名，方便区分不同批次。数据库备份包含入站、客户端、面板设置和订阅规则。记下旧面板显示的 3x-ui 版本，便于在新服务器上使用相同版本恢复。
+
+在 Windows 打开**命令提示符（CMD）**，逐条执行以下命令。将第一行的旧服务器 IP 占位符替换为实际地址。示例使用 root 和 SSH 默认端口 22，若服务器使用其他端口，在每条 `scp` 命令中加上 `-P 实际端口`。
+
+```cmd
+set "OLD_SERVER_IP=替换为旧服务器公网IP"
+set "BACKUP_DIR=E:\3x-ui-backup"
+if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%"
+
+scp root@%OLD_SERVER_IP%:/home/3x-ui/docker-compose.yml "%BACKUP_DIR%"
+scp root@%OLD_SERVER_IP%:/home/3x-ui/renew-panel-cert.sh "%BACKUP_DIR%"
+scp root@%OLD_SERVER_IP%:/etc/systemd/system/3x-ui-cert-renew.service "%BACKUP_DIR%"
+scp root@%OLD_SERVER_IP%:/etc/systemd/system/3x-ui-cert-renew.timer "%BACKUP_DIR%"
+
+dir "%BACKUP_DIR%"
+```
+
+目录中应有一个从面板下载的 `.db` 文件，以及上面复制的四个部署文件。Windows 装有 Python 时，可在 CMD 中运行以下命令，以只读方式检查数据库。将文件名替换为实际下载的名称，正常输出为 `ok`。
+
+```cmd
+set "DB_FILE=替换为实际备份文件名.db"
+python -c "import pathlib,sqlite3,sys; db=pathlib.Path(sys.argv[1]).resolve(); print(sqlite3.connect(db.as_uri()+'?mode=ro&immutable=1',uri=True).execute('PRAGMA integrity_check').fetchone()[0])" "%BACKUP_DIR%\%DB_FILE%"
+```
+
+本次已确认五个文件都已保存到 Windows，数据库约 480 KB，SQLite 完整性检查通过。数据库含客户端凭据和 REALITY 私钥，应保存在私人目录。旧服务器到期前如有配置变更，再下载一份最新数据库。
+
+## 13. 换服务器后恢复 3x-ui
+
+### 13.1 上传部署文件并启动新面板
+
+在新服务器安装 Docker 和 Compose，参考第 1 节。再在 Windows CMD 中将四个部署文件上传到新服务器的 `/root/`。将第一行改为**新服务器公网 IP**。
+
+```cmd
+set "NEW_SERVER_IP=替换为新服务器公网IP"
+set "BACKUP_DIR=E:\3x-ui-backup"
+
+scp "%BACKUP_DIR%\docker-compose.yml" root@%NEW_SERVER_IP%:/root/
+scp "%BACKUP_DIR%\renew-panel-cert.sh" root@%NEW_SERVER_IP%:/root/
+scp "%BACKUP_DIR%\3x-ui-cert-renew.service" root@%NEW_SERVER_IP%:/root/
+scp "%BACKUP_DIR%\3x-ui-cert-renew.timer" root@%NEW_SERVER_IP%:/root/
+```
+
+在**新服务器的 SSH 终端**执行以下命令。此示例用于全新部署。若目标已有 Compose 配置或面板数据，先备份目标并核对配置再导入。
+
+```bash
+mkdir -p /home/3x-ui/db /home/3x-ui/cert
+cp -i /root/docker-compose.yml /home/3x-ui/docker-compose.yml
+cd /home/3x-ui
+```
+
+查看 Compose 中的镜像标签。如果原来用的是 `:latest`，恢复时优先改为旧面板对应的固定镜像版本，再检查配置并启动。
+
+```bash
+docker compose config --quiet && docker compose up -d
+docker compose ps
+```
+
+首次登录可按第 1 节使用 SSH 隧道，将 SSH 地址换成新服务器 IP。新面板启动后，在 **系统状态 → 备份／恢复** 选择本地的 `.db` 文件并导入。如果有 **保留本机设置** 选项，保持勾选，以保留新机器的面板地址和证书等主机设置。导入会替换新面板的数据库。若需要重新登录，使用备份时的面板账号。登录后检查原有入站、客户端及 Clash / Mihomo 路由规则。
+
+### 13.2 恢复新 IP 的 HTTPS 和自动续期
+
+1. 按第 2、3 节为新公网 IP 签发并安装证书，将其中的 IP 占位符替换为新 IP。原服务器的 IP 证书仅适用于原 IP。面板 `2053` 和订阅 `2096` 可共用新证书，订阅服务的证书配置见第 8 节。
+2. 在新服务器编辑上传到 `/root/renew-panel-cert.sh` 的脚本，把 `LIVE_DIR` 和 `--cert-name` 中的旧值替换为本次签发的证书名称。默认使用新公网 IP，可用第 2 节签发结果中的路径确认。
+3. 按第 4 节为新证书执行模拟续期，成功后安装续期脚本及定时器。
+
+```bash
+install -m 0700 /root/renew-panel-cert.sh /home/3x-ui/renew-panel-cert.sh
+install -m 0644 /root/3x-ui-cert-renew.service /etc/systemd/system/3x-ui-cert-renew.service
+install -m 0644 /root/3x-ui-cert-renew.timer /etc/systemd/system/3x-ui-cert-renew.timer
+systemctl daemon-reload
+systemctl start 3x-ui-cert-renew.service
+journalctl -u 3x-ui-cert-renew.service -n 30 --no-pager
+```
+
+确认手动检查成功后，启用定时任务。
+
+```bash
+systemctl enable --now 3x-ui-cert-renew.timer
+systemctl list-timers 3x-ui-cert-renew.timer
+```
+
+### 13.3 验证订阅和节点后切换
+
+1. 检查新服务器和云平台防火墙，确认客户端能访问订阅端口 `2096/TCP` 和代理入站 `443/TCP`。面板 `2053/TCP` 按实际管理方式开放。
+2. 从新面板的客户端信息复制 **CLASH** 订阅链接，确认链接和生成的节点地址都指向新服务器。若仍显示旧 IP，检查订阅设置的监听域名、反向代理 URI，以及入站绑定地址和“主机”页面是否有固定地址。修改后保存并重启面板。
+3. 将新链接导入 Clash Verge 做一次测试，确认节点可测速、能连接，且规则模式下的直连和代理出口符合预期。验证成功后，再替换其他设备上的旧订阅地址。旧服务器仍可用时，保留到新节点验证完成再停用。
+
+本次已验证 Windows 备份和数据库完整性。换服务器后的恢复和切换需要在新服务器上验证。
+
+参考资料：[3x-ui 备份与恢复](https://docs.sanaei.dev/en/docs/operations/backup-restore/)、[3x-ui 服务器迁移](https://docs.sanaei.dev/docs/help/migration/)。
