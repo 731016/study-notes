@@ -1,3 +1,8 @@
+---
+title: VPN搭建
+createTime: 2026/12/28 17:08:07
+permalink: /notes/知识库/vpn-搭建/
+---
 ```bash
 #liu'm
 bash <(curl -L -s check.unlock.media)
