@@ -363,28 +363,30 @@ openssl s_client -connect 127.0.0.1:2096 \
 
 如果订阅返回 404，先确认订阅服务和 Clash / Mihomo 订阅已启用，设置已保存且面板已重启，再从客户端信息页重新复制链接。不要把完整链接发给他人排查。
 
-## 9. 配置一个规则分流策略组
+## 9. 配置 Clash / Mihomo 单节点分流
 
-在 **面板设置 → 订阅设置 → Clash / Mihomo** 中打开**启用路由**，在“全局路由规则”中填写：
+[下载完整规则 3x-ui-single-node.yaml](/3x-ui-single-node.yaml)（仓库路径 `docs/.vuepress/public/3x-ui-single-node.yaml`）。文件包含 **1 个策略组、6,756 条规则**，只提供 `proxy-groups` 和 `rules`。节点由 3x-ui 按客户端生成，当前订阅只下发一个美国节点。文件不含节点凭据、订阅链接、DNS 或监听端口配置。
 
-```yaml
-proxy-groups:
-  - name: 节点选择
-    type: select
-    include-all: true
+### 9.1 导入完整规则
 
-rules:
-  - DOMAIN-SUFFIX,local,DIRECT
-  - DOMAIN-SUFFIX,cn,DIRECT
-  - GEOIP,CN,DIRECT
-  - MATCH,节点选择
-```
+1. 用文本编辑器打开 YAML，复制从 `proxy-groups:` 到最后一行 `- MATCH,节点选择` 的全部内容。
+2. 在 3x-ui v3.13.0 的 **面板设置 → 订阅设置 → Clash / Mihomo** 中打开**启用路由**。先备份原有规则，再替换**全局路由规则**的全部内容。「订阅格式」页用于配置订阅地址和客户端识别。
+3. 保存并重启面板，已有连接可能短暂中断。在 Clash Verge 中更新原订阅，选择**规则**模式，确认「节点选择」下只有预期的美国节点。无需将规则文件另行导入为订阅。
 
-保存并重启面板，然后在 Clash Verge 更新订阅。`include-all: true` 将这份订阅中包含的节点加入“节点选择”；如果节点名称变更或更新后选择发生变化，需要重新确认选中的节点。内置 `DIRECT` 表示直连，不需要创建一个单独的直连节点或策略组。
+`include-all: true` 会把订阅下发的所有节点加入「节点选择」。如果以后新增节点，组内数量可能变化。`DIRECT` 是内置直连出口。
 
-规则由上到下匹配：`.local` 和 `.cn` 域名直连；GeoIP 识别为中国大陆的 IP 直连；其他流量交给“节点选择”中的节点。`GEOIP` 依赖客户端地理 IP 数据，域名解析和数据准确性会影响结果：不是所有国内网站都是 `.cn`，也不能保证所有国内流量都被准确识别。
+### 9.2 验证分流
 
-目前是基础规则，之前其他订阅中的 514 条规则**尚未迁移**。可先在 Clash Verge 的连接记录中检查常用网站的命中规则和出口；若有误判，再添加针对性规则。旧规则含有特定域名和 IP 的例外，不宜未经检查直接复制。
+规则按顺序匹配，先命中的规则生效。打开 Clash Verge 的**连接**或**日志**，访问以下站点并核对目标域名和出口。
+
+| 测试对象 | 典型域名 | 预期出口 |
+| --- | --- | --- |
+| X 页面、图片和视频 | `x.com`、`pbs.twimg.com`、`video.twimg.com` | 节点选择 → 美国 |
+| ChatGPT、Codex | `chatgpt.com`、`openai.com`、`oaistatic.com`、`oaiusercontent.com` | 节点选择 → 美国 |
+| Netflix 页面和视频 | `netflix.com`、`nflxvideo.net`、`nflximg.net` | 节点选择 → 美国 |
+| Apple、哔哩哔哩、Steam 商店 | `apple.com`、`bilibili.com`、`steampowered.com` | DIRECT |
+
+文件末尾依次用 `DOMAIN-SUFFIX,cn,DIRECT`、`GEOSITE,cn,DIRECT` 和 `GEOIP,CN,DIRECT` 处理此前未命中的国内流量，最后用 `MATCH,节点选择` 兜底。`GEOSITE` 和 `GEOIP` 依赖客户端的地理数据。已移除本机、局域网地址和路由器管理域名的专用直连规则，访问内网时需留意客户端的代理绕过设置。
 
 ## 10. Clash Verge 三种模式和后续扩展
 
@@ -400,7 +402,7 @@ rules:
 
 - 订阅服务的 HTTPS 证书在服务器本机验证包含公网 IP；客户端浏览器已能打开订阅信息页。
 - Clash Verge 已导入自建订阅，“节点选择”中显示美国服务器节点，节点测速有响应；3x-ui 客户端页面显示在线并出现流量。
-- 截图不能证明所有网站的分流均符合预期；需要在连接记录中分别检查国内和海外网站，并在规则、全局、直连模式下按需测试。
+- Clash 日志确认 X 视频和 Netflix 测速流量均经过同一美国节点。若分流正确但视频仍缓冲，按第 14 节对比吞吐量并检查 TCP 拥塞控制。
 
 ## 12. 将 3x-ui 备份到 Windows
 
@@ -494,3 +496,99 @@ systemctl list-timers 3x-ui-cert-renew.timer
 本次已验证 Windows 备份和数据库完整性。换服务器后的恢复和切换需要在新服务器上验证。
 
 参考资料：[3x-ui 备份与恢复](https://docs.sanaei.dev/en/docs/operations/backup-restore/)、[3x-ui 服务器迁移](https://docs.sanaei.dev/docs/help/migration/)。
+
+## 14. 视频缓冲时检查 TCP 并试用 BBR
+
+节点延迟测试有响应，仍可能出现 X 视频缓冲、Netflix 加载慢或 Codex 重连。先按第 9 节确认分流，再对比服务器下载和客户端经节点下载的速度。BBR 是服务器内核的 TCP 拥塞控制算法，适用于本例的 VLESS + TCP + REALITY 入站。它不会改变订阅规则或直接加速 UDP。
+
+### 14.1 记录原值和测速基线
+
+以下 Linux 命令在服务器宿主机上以 root 执行。先检查 3x-ui 容器网络模式。本文按第 1 节的 `host` 模式操作，其他模式需在 Xray 所在网络命名空间确认参数和连接。
+
+```bash
+docker inspect -f '{{.HostConfig.NetworkMode}}' 3x-ui
+uname -r
+sysctl net.ipv4.tcp_congestion_control net.core.default_qdisc
+sysctl net.ipv4.tcp_available_congestion_control
+grep CONFIG_TCP_CONG_BBR /boot/config-$(uname -r)
+modinfo -F filename tcp_bbr
+```
+
+本机内核为 `4.18.0-553.6.1.el8.x86_64`，原算法为 `cubic`，队列规则为 `fq_codel`。`CONFIG_TCP_CONG_BBR=m` 且 `modinfo` 能找到模块时，即使当前列表只显示 `reno cubic`，也可以尝试加载。若为 `y`，则 BBR 已编入内核，可以跳过 `modprobe`。若列表没有 `bbr` 且模块也不可用，先检查当前内核对应的模块包。
+
+在服务器上下载 20 MB 测试文件，记录服务器从 Cloudflare 接收数据的速度。
+
+```bash
+curl -fsSL --max-time 20 -o /dev/null -w 'HTTP=%{http_code} bytes=%{size_download} time=%{time_total}s speed=%{speed_download} B/s\n' 'https://speed.cloudflare.com/__down?bytes=20000000'
+```
+
+在 Windows PowerShell 用同一地址测试完整代理路径。将 `7897` 换成 Clash Verge 实际的混合端口。
+
+```powershell
+curl.exe -fsSL --max-time 20 --proxy http://127.0.0.1:7897 -o NUL -w 'HTTP=%{http_code} bytes=%{size_download} time=%{time_total}s speed=%{speed_download} B/s\n' 'https://speed.cloudflare.com/__down?bytes=20000000'
+```
+
+`B/s × 8 ÷ 1,000,000` 得到 Mbps。20 秒超时时记录已收字节数和平均速度。再单独打开 [Fast.com](https://fast.com/) 等待最终读数。检查 Clash 日志中的 `speed.cloudflare.com` 和 `nflxvideo.net` 是否走相同节点。各项测试依次进行，避免互相占用带宽。
+
+### 14.2 临时启用并检查实际连接
+
+```bash
+modprobe tcp_bbr
+sysctl net.ipv4.tcp_available_congestion_control
+```
+
+确认列表中有 `bbr` 后执行以下命令。保持 `fq_codel` 不变，只切换 TCP 拥塞控制算法。此操作会影响同一网络命名空间内使用默认算法的新 TCP 连接。
+
+```bash
+sysctl -w net.ipv4.tcp_congestion_control=bbr
+sysctl net.ipv4.tcp_congestion_control
+lsmod | grep tcp_bbr
+```
+
+在客户端重新连接节点并开始下载，同时在服务器执行以下命令。端口按实际 TCP 入站修改。
+
+```bash
+ss -tin state established '( sport = :443 )' | head -30
+```
+
+找到本次客户端对应的连接，观察算法名、`rtt`、`retrans` 和 `delivery_rate`。`sysctl` 显示 `bbr` 只说明系统默认值已改变。已有连接可能仍使用 `cubic`，新入站连接也可能继承监听套接字的算法。若新连接仍显示 `cubic`，在允许短暂断线时通过 3x-ui 首页重启 Xray，再连接、下载并检查。
+
+### 14.3 同一节点复测
+
+按 14.1 重复测试。以本次自建美国节点为例，服务器直接下载约 269 Mbps，仅反映服务器从测速站接收数据的能力。下表均为客户端经代理的实测值。
+
+| 测试项目 | 切换前 | 切换默认算法后 |
+| --- | --- | --- |
+| Cloudflare 单连接 20 MB | 0.276 Mbps，20 秒收到约 696 KB | 两次均下载完成，分别为 9.41 和 13.48 Mbps |
+| Netflix Fast.com | 0.34 Mbps | 45 Mbps |
+| X 同一份约 379 KB 的视频样本 | 12.2 秒仅收到约 160 KB | 两次均下载完成，分别用时 2.53 和 2.93 秒 |
+
+本次确认了默认算法和代理出口，未保留当时 443 连接的 `ss` 输出。线路负载也会影响结果，建议在晚高峰复测，结合实际播放体验决定是否持久化。
+
+### 14.4 持久化和回滚
+
+适用于本例的模块化 BBR。下面两个文件仅用于本次配置。先检查已有设置，避免重复；若目标文件已存在，先核对其内容。括号内的 `noclobber` 会阻止覆盖已有文件。
+
+```bash
+grep -HnE '^[[:space:]]*net\.ipv4\.tcp_congestion_control[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf 2>/dev/null
+(
+  set -eC
+  printf '%s\n' tcp_bbr > /etc/modules-load.d/90-vpn-bbr.conf
+  printf '%s\n' 'net.ipv4.tcp_congestion_control=bbr' > /etc/sysctl.d/90-vpn-bbr.conf
+  sysctl -p /etc/sysctl.d/90-vpn-bbr.conf
+)
+```
+
+下次正常重启后，重新执行 `sysctl net.ipv4.tcp_congestion_control` 和 14.2 的 `ss` 检查。迁移服务器时需在新宿主机重新检查，3x-ui 数据库备份不包含这些系统设置。
+
+如需回滚，先恢复 14.1 记录的原算法。本例为 `cubic`。若只做过临时测试，执行第一行即可。后两行仅用于移除上一步由自己新建的文件。
+
+```bash
+sysctl -w net.ipv4.tcp_congestion_control=cubic
+rm -i -- /etc/modules-load.d/90-vpn-bbr.conf
+rm -i -- /etc/sysctl.d/90-vpn-bbr.conf
+```
+
+回滚后重新建立连接并用 `ss` 核对，必要时在可中断服务的时段重启 Xray。无需强制卸载正在使用的模块。
+
+参考资料：[Linux TCP 参数](https://docs.kernel.org/networking/ip-sysctl.html#tcp-variables)、[systemd 启动时加载内核参数](https://www.freedesktop.org/software/systemd/man/latest/sysctl.d.html)、[Mihomo 路由规则](https://wiki.metacubex.one/config/rules/)。
